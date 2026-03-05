@@ -22,12 +22,16 @@
  */
 
 #include "qemu/osdep.h"
+#include "hw/isa/isa.h"
 #include "hw/pci/pci.h"
+#include "hw/pci/pci_device.h"
+#include "hw/core/qdev-properties.h"
 #include "ui/console.h"
 #include "vga_int.h"
 #include "hw/display/vga.h"
 #include "hw/display/vga_regs.h"
 #include "trace.h"
+#include "migration/vmstate.h"
 #include "qemu/log.h"
 
 #define TYPE_S3_TRIO "s3-trio"
@@ -196,10 +200,10 @@ static inline int address_to_reg(uint32_t addr)
     return addr >> 10;
 }
 
-static inline uint32_t reg_to_address(int reg)
-{
-    return (reg << 10) + 0x2e8;
-}
+// static inline uint32_t reg_to_address(int reg)
+// {
+//     return (reg << 10) + 0x2e8;
+// }
 
 static inline void do_cmd_done(S3TrioState *s)
 {
@@ -556,7 +560,7 @@ static void s3_trio_dac_ioport_writeb(void *opaque, uint32_t addr, uint32_t val)
 
 static uint16_t* s3_trio_get_register(S3TrioState *s, uint32_t addr, int is_write, uint32_t* val_if_write)
 {
-    uint16_t *p;
+    uint16_t *p = NULL;
 
     switch (addr) {
     case REG_DISP_STAT:
@@ -1028,9 +1032,8 @@ static VMStateDescription vmstate_s3_trio = {
     },
 };
 
-static Property s3_trio_properties[] = {
-    DEFINE_PROP_UINT32("vram_size_mb", S3TrioState, vga.vram_size_mb, 8),
-    DEFINE_PROP_END_OF_LIST(),
+static const Property s3_trio_properties[] = {
+    DEFINE_PROP_UINT32("vram_size_mb", S3TrioState, vga.vram_size_mb, 8)
 };
 
 static void s3_trio_reset(DeviceState *d)
@@ -1051,7 +1054,7 @@ static void s3_trio_realize(PCIDevice *dev, Error **errp)
     MemoryRegion* vga_io_memory;
 
     /* setup VGA */
-    vga_common_init(&s->vga, OBJECT(dev));
+    vga_common_init(&s->vga, OBJECT(dev), errp);
     s->vga.legacy_address_space = pci_address_space(dev);
     vga_io_memory = vga_init_io(&s->vga, o, &vga_ports, &vbe_ports);
     memory_region_add_subregion_overlap(s->vga.legacy_address_space,
@@ -1069,20 +1072,20 @@ static void s3_trio_realize(PCIDevice *dev, Error **errp)
     pci_register_bar(dev, 0, PCI_BASE_ADDRESS_MEM_PREFETCH, &s->vga.vram);
 }
 
-static void s3_trio_class_init(ObjectClass *klass, void *data)
+static void s3_trio_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
 
+    device_class_set_legacy_reset(dc, s3_trio_reset);
+    device_class_set_props(dc, s3_trio_properties);
     k->realize = s3_trio_realize;
     //k->romfile = "vgabios-s3.bin";
     k->vendor_id = PCI_VENDOR_ID_S3;
     k->device_id = PCI_DEVICE_ID_S3_TRIO;
     k->class_id = PCI_CLASS_DISPLAY_VGA;
-    dc->reset = s3_trio_reset;
     dc->desc = "S3 Trio 32 VGA";
     dc->vmsd  = &vmstate_s3_trio;
-    dc->props = s3_trio_properties;
     set_bit(DEVICE_CATEGORY_DISPLAY, dc->categories);
 }
 

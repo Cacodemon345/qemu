@@ -44,10 +44,11 @@ config VGA_PCI
     select VGA
     select EDID
 
-config S3_TRIO
+config VGA_S3
     bool
     default y if PCI_DEVICES
     depends on PCI
+    depends on ISA_BUS
     select VGA
     select EDID
 
